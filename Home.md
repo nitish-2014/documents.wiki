@@ -6,4 +6,91 @@ https://docs.google.com/document/d/1MtVvNhxFHtGvsb9sQj7q2GNQTWfb68laVYfPTLsMoUk/
 
 
 
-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
+
+
+
+
+import streamlit as st
+from streamlit import sidebar
+from pypdf import PdfReader, PdfWriter
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_openai import OpenAIEmbeddings
+from langchain.chains.question_answering import load_qa_chain #for question and answering
+from langchain_community.chat-models import ChatOpenAI
+OPENAI_API_KEY = "key"
+
+from langchain_community.vectorstores import FAISS
+
+
+
+
+# upload pdf file
+st.header("My first Chatbot")
+with st.sidebar:
+    st.title("your Document")
+    file=st.sidebar.file_uploader("Upload file and start asking",type="pdf")
+
+#extract the text
+if file is not None:
+    Pdf_Reader=PdfReader(file)
+    text=""
+    for page in Pdf_Reader.pages:    #read all pages
+            text+=page.extract_text()
+           # st.write(text)  #print on screen
+
+
+
+
+   #break into chunks  (better to understand by openai)
+
+    text_splitter = RecursiveCharacterTextSplitter(
+        separators=["\n"],
+        chunk_size=1000,
+        chunk_overlap=150,
+        length_function=len
+    )
+    chunks = text_splitter.split_text(text)
+    #st.write(chunks)
+
+
+
+    #generate embeddings
+    embeddings = OpenAIEmbeddings(openai_api_key=OPENAI_API_KEY)
+
+    #creating vector store faiss  (embeddings(openai), initializing faiss , store chunks and embeddings
+    vector_store=FAISS.from_texts(chunks,embeddings)
+
+
+
+    #get user question
+    user_question=st.text_input("Type your question here")
+
+
+
+
+    #do similarity search
+    if user_question:  #work only if user give question
+       match=vector_store.similarity_search(user_question)
+       #st.write(match)
+
+
+
+
+
+         #defie llm
+       llm=ChatOpenAI(
+           openai_api_key=OPENAI_API_KEY,
+           temperature=0,          #important
+           max_tokens=1000,
+           model_name="gpt_3.5_turbo"
+       )
+
+
+        #output results
+       chain=load_qa_chain(llm,chain_type="stuff")
+       response=chain.run(input_documents=match,question=user_question)
+       st.write(response)
+
+
+
+
